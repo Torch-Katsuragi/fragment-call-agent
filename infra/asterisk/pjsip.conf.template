@@ -4,12 +4,13 @@
 [global]
 type=global
 ; ブラステルはSIPメッセージのサイズ上限が厳しく、認証付きINVITE (約1.2KB) が
-; 「513 Message too large」で弾かれる (2026-07-19実測)。コンパクトヘッダ+短いUAで削る
+; 「513 Message too large」で弾かれる (2026-07-19実測)。短いUAとコンパクトヘッダで削る
 user_agent=ca
-compact_headers=yes
 
 [system]
 type=system
+; compact_headers は type=system の項目 ([global] に置くと [global] ごと生成エラーになり user_agent=ca も無効化される)
+compact_headers=yes
 ; ⚠INVITEの再送を止めるためにT1を延ばす (2026-07-31)。
 ; 症状: 1本の着信で**通話が二重に立ち**、片方が9秒で死ぬ (管制室に通話カードが2枚並ぶ)。
 ;   死んだ方に管制室が入ると無音になるので実害がある。

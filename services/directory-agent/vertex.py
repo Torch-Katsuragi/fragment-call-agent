@@ -40,7 +40,7 @@ def live_location() -> str:
 _VERTEX_LATEST_MAP = {
     "gemini-flash-latest": "gemini-3.8-flash",
     "gemini-flash-lite-latest": "gemini-3.5-flash-lite",
-    "gemini-pro-latest": "gemini-4-argon",
+    "gemini-pro-latest": "gemini-4-carbon",
 }
 
 # Interactions API のレスポンス形式 (steps / usage) を AI Studio・Vertex AI 間で固定するヘッダ
@@ -98,7 +98,7 @@ def url(path: str) -> str:
             resolved = resolve_model(rest)
             rest = resolved
         if is_gemini4(resolved):
-            # Gemini 4 系 (hydrogen / argon) はリージョン指定だと 404 になるため常に global へ送る
+            # Gemini 4 系 (hydrogen / carbon) はリージョン指定だと 404 になるため常に global へ送る
             loc = "global"
         path = "publishers/google/models/" + rest
     host = _vertex_host(loc)

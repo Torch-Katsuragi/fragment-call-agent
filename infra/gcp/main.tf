@@ -72,6 +72,18 @@ resource "google_compute_instance" "call_agent" {
       apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
       systemctl enable --now docker
     fi
+    if ! command -v zramctl >/dev/null || [ ! -f /etc/systemd/zram-generator.conf ]; then
+      apt-get update
+      apt-get install -y systemd-zram-generator
+      cat <<'ZRAM' >/etc/systemd/zram-generator.conf
+[zram0]
+zram-size = ram / 2
+compression-algorithm = zstd
+swap-priority = 100
+ZRAM
+      systemctl daemon-reload
+      systemctl start dev-zram0.swap || true
+    fi
     mkdir -p /opt/call-agent
   EOT
 

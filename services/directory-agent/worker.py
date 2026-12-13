@@ -56,7 +56,7 @@ BACKEND = os.environ.get("DIRECTORY_AGENT_BACKEND", "auto")
 #   - GEMINI_MODEL (既定 3.8-flash): 着信鳴動中の番号 web 検索 (lookup_number)。受話前の 5〜8 秒が効くため高速優先
 #   - HYDROGEN_MODEL (既定 gemini-4-hydrogen): 会話監視 (Interactions API + 暗黙キャッシュ 95% 割引・保存料ゼロ)、
 #       終話要約、後方支援 QA、下調べ凝縮、ふりがな補完。ハルシネーションが大幅に減り、12/1 の Argon 値上げ後も安価
-#   - PRO_MODEL (既定 gemini-4-argon): 終話後のステレオ録音全文清書のみ。下書きアンカー付きの聴き直し精度が最良
+#   - PRO_MODEL (既定 gemini-4-carbon): 終話後のステレオ録音全文清書のみ。下書きアンカー付きの聴き直し精度が最良
 GEMINI_MODEL = os.environ.get("DIRECTORY_AGENT_MODEL", "gemini-flash-latest")
 HYDROGEN_MODEL = os.environ.get("DIRECTORY_AGENT_HYDROGEN_MODEL", "gemini-4-hydrogen")
 PRO_MODEL = os.environ.get("DIRECTORY_AGENT_PRO_MODEL", "gemini-pro-latest")
@@ -166,7 +166,7 @@ def call_gemini(
     #   agent側は7/18に thinking_level へ直していて (同じ罠のSDK側)、こちらはREST残存だった。
     #   thinkingLevel:"low"+json_mode / +google_search の併用可はREST実測済み (200)
     # 2026-11-13: テキスト系の高精度呼び出し (use_pro=True: 後方支援QA・終話要約) は
-    #   gemini-4-hydrogen を標準にする (Argon は終話後の録音全文清書専用)
+    #   gemini-4-hydrogen を標準にする (PRO_MODEL の gemini-4-carbon は終話後の録音全文清書専用)
     primary = model or (HYDROGEN_MODEL if (use_pro and not cached) else GEMINI_MODEL)
     lvl = thinking_level or (
         "medium" if (google_search and vertex.is_gemini4(primary)) else "low"
@@ -1266,15 +1266,15 @@ def refine_recording_with_gemini(ogg_bytes: bytes, draft_segs: list[dict]) -> li
             "generationConfig": gen_cfg,
         }
 
-    # 第一候補 PRO_MODEL (gemini-4-argon) → 失敗時は HYDROGEN_MODEL (gemini-4-hydrogen) → 最終 GEMINI_MODEL
+    # 第一候補 PRO_MODEL (gemini-4-carbon) → 失敗時は HYDROGEN_MODEL (gemini-4-hydrogen) → 最終 GEMINI_MODEL
     # (3.8-flash は音声に無い文を補完しやすいため、まず Hydrogen へ逃がす)
     used_model = PRO_MODEL
     try:
-        data = _gemini_rest("POST", f"models/{PRO_MODEL}:generateContent", _body_for(PRO_MODEL), timeout=120)
+        data = _gemini_rest("POST", f"models/{PRO_MODEL}:generateContent", _body_for(PRO_MODEL), timeout=180)
     except Exception:
         time.sleep(2.0)
         try:
-            data = _gemini_rest("POST", f"models/{PRO_MODEL}:generateContent", _body_for(PRO_MODEL), timeout=120)
+            data = _gemini_rest("POST", f"models/{PRO_MODEL}:generateContent", _body_for(PRO_MODEL), timeout=180)
         except Exception:
             try:
                 used_model = HYDROGEN_MODEL
@@ -1306,7 +1306,7 @@ def refine_recording_with_gemini(ogg_bytes: bytes, draft_segs: list[dict]) -> li
 
 
 async def refine_call_transcript_from_recording(pool: asyncpg.Pool, c) -> bool:
-    """終話後の録音 (.ogg) 全体を Gemini Pro (Argon) で聴き直し、transcript_segments と通話記録 md を清書する。"""
+    """終話後の録音 (.ogg) 全体を Gemini Pro (gemini-4-carbon) で聴き直し、transcript_segments と通話記録 md を清書する。"""
     segs = await pool.fetch(
         "SELECT id, seq, speaker, text FROM transcript_segments WHERE call_id=$1 ORDER BY seq, id",
         c["id"],
@@ -1557,7 +1557,7 @@ for _name in ("SYSTEM_PROMPT", "DIGEST_PROMPT", "WATCHER_PROMPT", "CALL_SUMMARY_
 
 
 async def post_call_loop(pool: asyncpg.Pool) -> None:
-    """終話後の重い後処理 (録音取り込み・Argon 全文清書・要約・電話帳自動更新・通話記録書き出し・定期保守) を
+    """終話後の重い後処理 (録音取り込み・Carbon 全文清書・要約・電話帳自動更新・通話記録書き出し・定期保守) を
     独立タスクとして3秒周期で回す。main() の着信下調べ (caller_context) や会話監視を一切ブロックしない。"""
     post_tick = 0
     while True:
